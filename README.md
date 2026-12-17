@@ -1,5 +1,9 @@
 # vaultwarden-steps
 
+<!-- links:start -->
+**Links:** [npm](https://www.npmjs.com/package/@webship-js/vaultwarden-steps) · [GitHub](https://github.com/webship/vaultwarden-steps) · [Issues](https://github.com/webship/vaultwarden-steps/issues) · [Releases](https://github.com/webship/vaultwarden-steps/releases) · [Docs](https://webship.co/docs/webship-js/2.0.x/vaultwarden-step-definitions) · [Webship-js](https://webship.co/docs/webship-js/2.0.x)
+<!-- links:end -->
+
 <p align="center"><img src="https://raw.githubusercontent.com/webship/vaultwarden-steps/2.0.x/assets/logo.svg" alt="Vaultwarden logo" width="96"></p>
 
 Cucumber step definitions for Vaultwarden, the self-hosted password manager server, and the web vault it serves, for
@@ -38,7 +42,7 @@ No step phrase names the platform: a scenario reads `Given I am signed in to the
 ## Install
 
 ```bash
-npm install --save-dev @webship-js/vaultwarden-steps
+npm install --save-dev webship-js @webship-js/vaultwarden-steps
 ```
 
 List its step definitions in `cucumber.js`, after webship-js's own, and name the accounts in its world parameters,
@@ -60,6 +64,8 @@ worldParameters: {
   },
 },
 ```
+
+In the [Webship Workspace](https://webship.co/docs/webship-workspace/1.0.x) (container-based, DDEV by default), the [`@webship.co/workspace-vaultwarden`](https://webship.co/docs/webship-workspace/1.0.x/plugins/vaultwarden) plugin builds a site and wires this pack into its tests: see [its Install section](https://github.com/webship/workspace-vaultwarden#install).
 
 ## Quick start
 
@@ -154,6 +160,17 @@ password, at least 12 characters, from the environment).
 - `Then the admin panel should list the account "<account>"` / `should not list`
 - `When I delete the account "<account>" in the admin panel`: its email typed in the panel's prompt.
 - `Then the password manager's server should be alive`: `/alive` answers 200.
+
+## Users and roles
+
+The accounts this suite signs in as, each with a real role of Vaultwarden (the build makes them with its own tools).
+
+| User | Role in Vaultwarden | What they can do |
+| --- | --- | --- |
+| `tester` | user (personal vault) | Own vault |
+| `other` | user (personal vault) | Second vault, sharing target |
+
+Roles as Vaultwarden documents them: https://bitwarden.com/help/user-types-access-control/
 
 ## The accounts
 
