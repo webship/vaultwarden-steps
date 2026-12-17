@@ -1,6 +1,6 @@
 {
   "name": "@webship-js/vaultwarden-steps",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Cucumber step definitions for Vaultwarden, the self-hosted password manager server, and its web vault, a plugin for webship-js (Playwright and Cucumber): steps that sign accounts up and in through the web vault's own forms, lock and unlock the vault, add logins with its password generator, search, trash, restore and delete them, keep folders, use the admin panel with its token, and read the server's health, waiting on the web vault's routes and messages, never on a fixed time.",
   "main": "tests/step-definitions/vaultwarden-support.js",
   "files": [
