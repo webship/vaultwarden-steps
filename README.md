@@ -119,6 +119,9 @@ when it should, with its message and a hint.
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `adminToken` | none | The admin panel's token, from the environment (`VAULTWARDEN_ADMIN_TOKEN`); the admin steps need it. |
+| `waits.glance` | webship-js's lookup length | How long, in milliseconds, a step looks for a screen or a question the web vault shows only sometimes (the tour's "Skip", a "Yes"). `VAULTWARDEN_WAIT_GLANCE` wins; 2000 in the pack's own `cucumber.js`. |
+
+The other waits are webship-js's lengths, `worldParameters.timeouts` in milliseconds (`WEBSHIP_WAIT_<KIND>` wins): `lookup` (5 s), `step` for an element or a message (15 s in this repository), `page` for the web vault going to a screen (30 s). The pack needs webship-js 2.0.23 or later.
 | `admin` | `/admin` | The admin panel's address. |
 
 `worldParameters.users.<account>`: `email`, `name` (shown in the web vault's header) and `password` (the master

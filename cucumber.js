@@ -98,6 +98,9 @@ module.exports = {
       // The settings of this pack (the README lists them): the admin panel's token, from the environment.
       vaultwarden: {
         adminToken: process.env.VAULTWARDEN_ADMIN_TOKEN,
+        // How long a step looks for a screen or a question the web vault shows only sometimes (the tour's "Skip", a
+        // "Yes" confirmation), in milliseconds; VAULTWARDEN_WAIT_GLANCE wins.
+        waits: { glance: 2000 },
       },
       // Video of the browser: 'off', 'on', 'on-failure' or 'tag' (scenarios tagged @video; @no-video opts out).
       video: { mode: process.env.WEBSHIP_VIDEO || 'off', dir: './videos', size: { width: 1280, height: 720 }, filenamePattern: '{datetime}.{feature_file}.{scenario}.{status}.{ext}' },
@@ -113,6 +116,9 @@ module.exports = {
       },
       // The waits webship-js adds around each page, scenario and step (milliseconds). The steps of this pack wait on
       // the web vault itself (the route and the element they need).
+      // The wait lengths of webship-js's waitBudget(), in milliseconds: lookup, step (an element or a message to
+      // show) and page (the web vault going to a screen). WEBSHIP_WAIT_<KIND> changes one.
+      timeouts: { lookup: 5000, step: 15000, page: 30000 },
       minWaitTime: {
         page: 0,
         before_scenario: 0,

@@ -5,7 +5,7 @@
 // so they are only made and read through its pages.
 
 const { When, Then } = require('@cucumber/cucumber');
-const { failure } = require('webship-js/tests/step-definitions/webship');
+const { failure, smartSettle } = require('webship-js/tests/step-definitions/webship');
 const h = require('./vaultwarden-support');
 
 /**
@@ -57,7 +57,7 @@ When(/^(?:I|we) add the login "([^"]+)" for "([^"]*)"( with a generated password
     });
   }
   const close = page.getByRole('dialog').getByRole('button', { name: 'Close' }).first();
-  if (await h.visible(close, 3000)) await close.click();
+  if (await h.visible(close, h.WAIT.lookup)) await close.click();
 });
 
 /**
@@ -119,7 +119,8 @@ When(/^(?:I|we) search the vault for "([^"]*)"$/, async function (text) {
   const page = this.page;
   await h.openList(this);
   await page.getByPlaceholder(/Search/).first().fill(text);
-  await page.waitForTimeout(800);
+  // The vault searches a moment after the last key: webship-js's smartSettle waits for that timer and the list.
+  await smartSettle(page, h.WAIT.lookup);
 });
 
 /**
