@@ -4,7 +4,7 @@
 // never in a feature), refused with a wrong one, its users listed and deleted. And the server's own health answer.
 
 const { Given, When, Then } = require('@cucumber/cucumber');
-const { failure, gotoUrl } = require('webship-js/tests/step-definitions/webship');
+const { failure, gotoUrl, readUntil } = require('webship-js/tests/step-definitions/webship');
 const h = require('./vaultwarden-support');
 
 /**
@@ -110,8 +110,8 @@ When(/^(?:I|we) delete the account "([^"]+)" in the admin panel$/, async functio
   page.on('dialog', answer);
   try {
     await row.getByText('Delete User', { exact: true }).click();
-    const end = Date.now() + h.WAIT.message;
-    while (Date.now() < end && !said.some((m) => /deleted/i.test(m))) await page.waitForTimeout(150);
+    // The panel's answer comes as a browser dialog: webship-js's readUntil waits for it.
+    await readUntil(this, () => said.slice(), (list) => list.some((m) => /deleted/i.test(m)), h.WAIT.message);
   } finally {
     page.off('dialog', answer);
   }

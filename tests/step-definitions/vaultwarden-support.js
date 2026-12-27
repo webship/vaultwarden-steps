@@ -11,12 +11,36 @@
 // account is made and used only through its forms. It calls its API only over HTTPS (even on localhost), so the
 // password manager's address is an https one. Its messages are toasts that go after a few seconds, read as they come.
 
+const { Before } = require('@cucumber/cucumber');
 const webship = require('webship-js/tests/step-definitions/webship');
 
-const { friendly, failure, gotoUrl } = webship;
+const { friendly, failure, gotoUrl, waitBudget, readUntil, smartSettle } = webship;
 
-// The budgets of the waits (milliseconds): each is a ceiling, not a pause.
-const WAIT = { route: 30000, element: 15000, message: 15000 };
+// The World of the scenario that runs now, for the configured lengths of the waits.
+let current = null;
+Before(function () {
+  current = this;
+});
+
+/** A short length of the pack's own: VAULTWARDEN_WAIT_<NAME>, then worldParameters.vaultwarden.waits.<name> (ms), else the lookup length. */
+function packWait(name) {
+  const fromEnv = Number(process.env[`VAULTWARDEN_WAIT_${name.toUpperCase()}`]);
+  const params = current && current.parameters && current.parameters.vaultwarden;
+  const fromConfig = Number(params && params.waits && params.waits[name]);
+  return fromEnv > 0 ? fromEnv : fromConfig > 0 ? fromConfig : waitBudget(current, 'lookup');
+}
+
+// The budgets of the waits (milliseconds): each is a ceiling, not a pause, and each comes from configuration, read for
+// the scenario that runs now: `route` is webship-js's page length, `element` and `message` its step length, `lookup`
+// its lookup length (waitBudget: WEBSHIP_WAIT_<KIND>, then worldParameters.timeouts.<kind>); `glance`, for a screen
+// or a question the web vault shows only sometimes, is the pack's own (worldParameters.vaultwarden.waits.glance).
+const WAIT = {
+  get route() { return waitBudget(current, 'page'); },
+  get element() { return waitBudget(current, 'step'); },
+  get message() { return waitBudget(current, 'step'); },
+  get lookup() { return waitBudget(current, 'lookup'); },
+  get glance() { return packWait('glance'); },
+};
 
 /**
  * The settings of the pack, `worldParameters.vaultwarden` in cucumber.js:
@@ -112,12 +136,9 @@ async function messages(page) {
 /** Wait until the web vault shows a message that contains the text; returns whether it did. */
 async function waitMessage(page, text, timeout = WAIT.message) {
   const needle = String(text).toLowerCase();
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    if ((await messages(page)).some((m) => m.toLowerCase().includes(needle))) return true;
-    await page.waitForTimeout(150);
-  }
-  return false;
+  // webship-js's readUntil reads the messages again until one holds the text (they go after a few seconds).
+  const said = await readUntil(current, () => messages(page), (list) => list.some((m) => m.toLowerCase().includes(needle)), timeout);
+  return !!said && said.some((m) => m.toLowerCase().includes(needle));
 }
 
 /** Forget whoever is signed in, in this browser only (the web vault keeps its session in the page's storage). */
@@ -136,7 +157,7 @@ async function passOnboarding(page) {
     await Promise.all([waitRoute(page, /^vault$/), page.getByRole('link', { name: 'Skip to web app' }).click()]);
   }
   const skip = page.getByRole('button', { name: 'Skip', exact: true });
-  if (await visible(skip, 1500)) await skip.click();
+  if (await visible(skip, WAIT.glance)) await skip.click();
 }
 
 /** The server's sign-in rate limit reached: a test server needs it raised. */
@@ -154,14 +175,14 @@ async function signsIn(world, handle) {
   const who = user(world, handle);
   await sendSignIn(world, who.email, who.password);
   const page = world.page;
-  const end = Date.now() + WAIT.route;
-  while (Date.now() < end) {
-    if (/^(vault|setup-extension)$/.test(currentRoute(page))) { await forget(world); return true; }
-    const said = await messages(page);
-    if (said.some((m) => /Rate limit|Too many requests/i.test(m))) throw rateLimited(page, said);
-    if (said.some((m) => /Invalid master password|Invalid username or password|An error has occurred/i.test(m))) return false;
-    await page.waitForTimeout(200);
-  }
+  // The web vault's answer: the vault opened, or a message. webship-js's readUntil reads it again until one comes.
+  const read = async () => ({ route: currentRoute(page), said: await messages(page) });
+  const answered = (a) => /^(vault|setup-extension)$/.test(a.route)
+    || a.said.some((m) => /Rate limit|Too many requests|Invalid master password|Invalid username or password|An error has occurred/i.test(m));
+  const answer = await readUntil(world, read, answered, WAIT.route);
+  if (!answer) return false;
+  if (/^(vault|setup-extension)$/.test(answer.route)) { await forget(world); return true; }
+  if (answer.said.some((m) => /Rate limit|Too many requests/i.test(m))) throw rateLimited(page, answer.said);
   return false;
 }
 
@@ -187,18 +208,18 @@ async function signUp(world, handle) {
   const breach = page.getByRole('checkbox', { name: /breach/i });
   if (await breach.isChecked().catch(() => false)) await breach.uncheck();
   await page.getByRole('button', { name: 'Create account' }).click();
-  const end = Date.now() + WAIT.route;
-  while (Date.now() < end) {
-    if (/^(setup-extension|vault)$/.test(currentRoute(page))) return 'made';
-    const said = await messages(page);
+  // The web vault's answer: the vault opened, or a message. webship-js's readUntil reads it again until one comes.
+  const read = async () => ({ route: currentRoute(page), said: await messages(page) });
+  const answered = (a) => /^(setup-extension|vault)$/.test(a.route) || a.said.some((m) => /already exists|Rate limit|Too many requests/i.test(m) || /^Error/.test(m));
+  const answer = await readUntil(world, read, answered, WAIT.route);
+  if (answer && answered(answer)) {
+    const said = answer.said;
+    if (/^(setup-extension|vault)$/.test(answer.route)) return 'made';
     if (said.some((m) => /already exists/i.test(m))) return 'there';
     if (said.some((m) => /Rate limit|Too many requests/i.test(m))) throw rateLimited(page, said);
-    if (said.some((m) => /^Error/.test(m))) {
-      throw failure(page, `The password manager did not make the account "${handle}" (${who.email}): it says "${said.filter((m) => /^Error/.test(m)).join('", "')}".`, {
-        hint: 'Signups must be open on the server (SIGNUPS_ALLOWED=true), and the master password at least 12 characters.',
-      });
-    }
-    await page.waitForTimeout(200);
+    throw failure(page, `The password manager did not make the account "${handle}" (${who.email}): it says "${said.filter((m) => /^Error/.test(m)).join('", "')}".`, {
+      hint: 'Signups must be open on the server (SIGNUPS_ALLOWED=true), and the master password at least 12 characters.',
+    });
   }
   throw failure(page, `The password manager did not answer the signup of "${handle}" (${who.email}) within ${WAIT.route / 1000} s.`, { hint: 'Check that the server is up and served over HTTPS.' });
 }
@@ -264,7 +285,8 @@ async function openList(world, which = 'all') {
 
 /** The rows of the vault's list: their item names, as shown. */
 async function rows(page) {
-  await page.waitForTimeout(300);
+  // The list draws its rows again after a change: the page settles first (webship-js's smartSettle).
+  await smartSettle(page, WAIT.lookup);
   return page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => (tr.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean));
 }
 
@@ -287,7 +309,7 @@ async function itemAction(world, name, action, done, which = 'all') {
   await row.getByRole('button', { name: /^(?:More options|Options)$/ }).click();
   await page.getByRole('menuitem', { name: action }).click();
   const yes = page.getByRole('button', { name: 'Yes', exact: true });
-  if (await visible(yes, 2000)) await yes.click();
+  if (await visible(yes, WAIT.glance)) await yes.click();
   if (done && !(await waitMessage(page, done))) {
     throw failure(page, `The password manager did not say "${done}" after "${action}" on "${name}": it says "${(await messages(page)).join('", "') || 'nothing'}".`, {
       hint: 'Check the item\'s name, and that the vault is open.',
